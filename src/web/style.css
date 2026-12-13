@@ -520,6 +520,13 @@ html, body {
 .tabs {
     display: flex;
     gap: 2px;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.html-controls {
+    flex: none;
 }
 
 .tab {
@@ -532,6 +539,7 @@ html, body {
     font-size: 13px;
     font-weight: 500;
     padding: 9px 12px;
+    white-space: nowrap;
     cursor: pointer;
 }
 
@@ -710,5 +718,20 @@ html, body {
 
     .detail-head-top {
         flex-wrap: wrap;
+    }
+}
+
+/* on a phone the desktop and mobile previews are the same width */
+@media (max-width: 600px) {
+    .html-controls {
+        display: none;
+    }
+
+    .tabs-bar {
+        padding: 0 12px;
+    }
+
+    .tab {
+        padding: 9px 10px;
     }
 }
