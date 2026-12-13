@@ -1013,8 +1013,8 @@ dependencies = [
 
 [[package]]
 name = "oidc-login"
-version = "0.1.0"
-source = "git+https://github.com/optionfactory/oidc-login?tag=v0.1.0#4c9f85521200551ec62798e8ac0c522c3be772f7"
+version = "0.1.1"
+source = "git+https://github.com/optionfactory/oidc-login?tag=v0.1.1#7a4741e776965801eaf2953d1d29544e58d21bbb"
 dependencies = [
  "aws-lc-rs",
  "axum",
