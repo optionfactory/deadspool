@@ -56,7 +56,7 @@ async fn main() -> Result<()> {
     config.validate()?;
 
     let has_api_token = config.api_token.is_some();
-    let auth = web::build_auth(config.login, config.api_token).context("Failed to initialize OIDC login")?;
+    let auth = web::build_auth(config.login, config.api_token.clone()).context("Failed to initialize OIDC login")?;
     let tls_acceptor = match &config.smtp.tls {
         Some(tls) => Some(smtp::load_tls_acceptor(tls)?),
         None => None,
@@ -115,6 +115,7 @@ async fn main() -> Result<()> {
             dev: cli.dev,
         }),
         &auth,
+        config.api_token,
     );
 
     let mut http_shutdown = shutdown_rx.clone();

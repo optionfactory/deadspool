@@ -14,7 +14,8 @@ pub struct Config {
     pub http: HttpConfig,
     #[serde(default)]
     pub storage: StorageConfig,
-    /// Optional static bearer token allowing API access (`Authorization: Bearer <token>`) when OIDC login is active.
+    /// Static bearer token (`Authorization: Bearer <token>`) required on `/api/*`, with or without `login`; with
+    /// `login`, a signed-in session is accepted as well.
     pub api_token: Option<String>,
     /// Without it, the UI and API are open to anyone who reaches the HTTP port.
     pub login: Option<oidc_login::Config>,

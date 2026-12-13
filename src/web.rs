@@ -67,7 +67,8 @@ pub fn build_auth(login: Option<oidc_login::Config>, api_token: Option<String>) 
     Ok(auth)
 }
 
-pub fn create_router(state: Arc<WebState>, auth: &OidcAuth) -> Router {
+/// `api_token` guards `/api/*` on its own when login is off; with login on, [`build_auth`] lets it bypass the session.
+pub fn create_router(state: Arc<WebState>, auth: &OidcAuth, api_token: Option<String>) -> Router {
     let mut behind_auth = Router::new()
         .route("/", get(index_handler))
         .route("/app.js", get(js_handler))
@@ -99,10 +100,27 @@ pub fn create_router(state: Arc<WebState>, auth: &OidcAuth) -> Router {
         );
     }
 
+    let behind_auth = match api_token {
+        Some(token) if !auth.is_enabled() => {
+            behind_auth.layer(middleware::from_fn(move |request: Request, next: Next| {
+                let allowed =
+                    !request.uri().path().starts_with("/api/") || matches_bearer_token(request.headers(), &token);
+                async move {
+                    if allowed {
+                        next.run(request).await
+                    } else {
+                        (StatusCode::UNAUTHORIZED, "Missing or invalid API token").into_response()
+                    }
+                }
+            }))
+        }
+        _ => auth.protect(behind_auth),
+    };
+
     Router::new()
         .route("/favicon.svg", get(favicon_handler))
         .merge(auth.routes())
-        .merge(auth.protect(behind_auth))
+        .merge(behind_auth)
         .layer(middleware::from_fn(add_security_headers))
         .with_state(state)
 }
@@ -456,6 +474,7 @@ mod tests {
                 dev: false,
             }),
             &auth,
+            Some("ci-secret".into()),
         );
         let base = serve_router(router).await;
         let msg_id = msg.id.clone();
@@ -524,6 +543,44 @@ mod tests {
                 .call()
                 .unwrap();
             assert_eq!(del.status(), 204);
+        })
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn without_login_the_api_token_alone_guards_the_api() {
+        let auth = build_auth(None, Some("ci-secret".into())).unwrap();
+        let router = create_router(
+            Arc::new(WebState {
+                store: Arc::new(MessageStore::open(None, 10).unwrap()),
+                auth_enabled: auth.is_enabled(),
+                smtp_address: "127.0.0.1:1025".into(),
+                max_messages: 10,
+                dev: false,
+            }),
+            &auth,
+            Some("ci-secret".into()),
+        );
+        let base = serve_router(router).await;
+
+        tokio::task::spawn_blocking(move || {
+            let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
+            let messages = |authorization: Option<&str>| {
+                let request = agent.delete(&format!("{base}/api/messages"));
+                match authorization {
+                    Some(value) => request.header("Authorization", value),
+                    None => request,
+                }
+                .call()
+                .unwrap()
+                .status()
+            };
+
+            assert_eq!(messages(None), 401);
+            assert_eq!(messages(Some("Bearer wrong")), 401);
+            assert_eq!(messages(Some("Bearer ci-secret")), 204);
+            assert_eq!(agent.get(&format!("{base}/")).call().unwrap().status(), 200);
         })
         .await
         .unwrap();

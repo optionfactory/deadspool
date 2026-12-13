@@ -123,7 +123,8 @@ Examples of `allow`:
 ## HTTP API
 
 When `api_token` is configured, automated tests can call every `/api/*` endpoint with
-`Authorization: Bearer <api_token>`.
+`Authorization: Bearer <api_token>`. The token guards `/api/*` with or without `login`: without `login`, every
+`/api/*` request needs it, so the browser UI loads but cannot read the inbox.
 
 | Method & Path | Purpose |
 | --- | --- |
