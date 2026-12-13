@@ -14,6 +14,8 @@ const state = {
     rawCache: new Map(),
     clearConfirmTimer: null,
     searchTimer: null,
+    freshId: null,
+    smtpAddress: '',
 };
 
 const els = {
@@ -26,19 +28,23 @@ const els = {
     userBar: document.getElementById('user-bar'),
     userEmail: document.getElementById('user-email'),
     searchInput: document.getElementById('search-input'),
+    menu: document.getElementById('menu'),
     btnMarkAllRead: document.getElementById('btn-mark-all-read'),
     btnClearAll: document.getElementById('btn-clear-all'),
     messageList: document.getElementById('message-list'),
     sidebarFooter: document.getElementById('sidebar-footer'),
     btnLoadMore: document.getElementById('btn-load-more'),
     emptyState: document.getElementById('empty-state'),
-    smtpHint: document.getElementById('smtp-hint'),
+    smtpCopy: document.getElementById('smtp-copy'),
+    smtpAddress: document.getElementById('smtp-address'),
+    smtpRetention: document.getElementById('smtp-retention'),
     appVersion: document.getElementById('app-version'),
     detail: document.getElementById('detail'),
     btnBack: document.getElementById('btn-back'),
     detailSubject: document.getElementById('detail-subject'),
     btnToggleRead: document.getElementById('btn-toggle-read'),
     btnDownloadEml: document.getElementById('btn-download-eml'),
+    detailSize: document.getElementById('detail-size'),
     btnDeleteOne: document.getElementById('btn-delete-one'),
     metaGrid: document.getElementById('meta-grid'),
     attachmentsBar: document.getElementById('attachments-bar'),
@@ -76,7 +82,9 @@ async function apiFetch(path, options = {}) {
 async function loadConfig() {
     const cfg = await (await apiFetch('/api/config')).json();
     els.appVersion.textContent = cfg.version;
-    els.smtpHint.textContent = `SMTP listening on ${cfg.smtp_address} (retaining up to ${cfg.max_messages} messages)`;
+    state.smtpAddress = cfg.smtp_address;
+    els.smtpAddress.textContent = cfg.smtp_address;
+    els.smtpRetention.textContent = `Keeps the latest ${cfg.max_messages} messages.`;
     if (cfg.auth_enabled && cfg.user) {
         els.userEmail.textContent = cfg.user;
         els.userBar.hidden = false;
@@ -129,15 +137,34 @@ function formatSize(bytes) {
 }
 
 function formatRelativeTime(iso) {
-    const date = new Date(iso);
-    const diffSec = Math.floor((Date.now() - date.getTime()) / 1000);
+    const diffSec = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
     if (diffSec < 60) return 'just now';
-    if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+    if (diffSec < 3600) return `${Math.floor(diffSec / 60)} min ago`;
+    if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} h ago`;
+    const days = Math.floor(diffSec / 86400);
+    return days === 1 ? 'yesterday' : `${days} days ago`;
+}
+
+/** Clock time today, weekday this week, day and month this year, the full date before. */
+function formatListTime(iso) {
+    const date = new Date(iso);
     const now = new Date();
     if (date.toDateString() === now.toDateString()) {
         return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     }
-    return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+    if (now - date < 6 * 86400000) {
+        return date.toLocaleDateString([], { weekday: 'short' });
+    }
+    if (date.getFullYear() === now.getFullYear()) {
+        return date.toLocaleDateString([], { day: 'numeric', month: 'short' });
+    }
+    return date.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function formatFullDate(iso) {
+    return new Date(iso).toLocaleString([], {
+        weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+    });
 }
 
 function renderList() {
@@ -159,6 +186,7 @@ function renderList() {
         row.dataset.id = msg.id;
         row.setAttribute('role', 'option');
         if (!msg.read) row.classList.add('unread');
+        if (msg.id === state.freshId) row.classList.add('fresh');
         if (msg.id === state.selectedId) {
             row.classList.add('selected');
             row.setAttribute('aria-selected', 'true');
@@ -180,8 +208,8 @@ function renderList() {
 
         const time = document.createElement('span');
         time.className = 'msg-time';
-        time.textContent = formatRelativeTime(msg.received_at);
-        time.title = new Date(msg.received_at).toLocaleString();
+        time.textContent = formatListTime(msg.received_at);
+        time.title = `${formatFullDate(msg.received_at)}, ${formatRelativeTime(msg.received_at)}`;
         top.append(from, time);
 
         const subject = document.createElement('div');
@@ -199,12 +227,10 @@ function renderList() {
         if (msg.attachments > 0) {
             const att = document.createElement('span');
             att.className = 'badge-att';
-            att.textContent = `${msg.attachments} att`;
+            att.textContent = String(msg.attachments);
+            att.title = msg.attachments === 1 ? '1 attachment' : `${msg.attachments} attachments`;
             badges.appendChild(att);
         }
-        const sz = document.createElement('span');
-        sz.textContent = formatSize(msg.size);
-        badges.appendChild(sz);
 
         meta.append(to, badges);
         row.append(top, subject, meta);
@@ -213,6 +239,7 @@ function renderList() {
     }
 
     els.messageList.appendChild(frag);
+    state.freshId = null;
     els.sidebarFooter.hidden = state.messages.length >= state.total;
 }
 
@@ -259,10 +286,17 @@ function updateLocalRead(id, read) {
     }
     if (state.detail && state.detail.id === id) {
         state.detail.read = read;
-        els.btnToggleRead.textContent = read ? 'Mark unread' : 'Mark read';
+        renderReadButton(read);
     }
     renderCounts();
     renderList();
+}
+
+function renderReadButton(read) {
+    const label = read ? 'Mark unread' : 'Mark read';
+    els.btnToggleRead.dataset.read = String(read);
+    els.btnToggleRead.title = label;
+    els.btnToggleRead.setAttribute('aria-label', label);
 }
 
 function renderDetail() {
@@ -272,7 +306,8 @@ function renderDetail() {
     els.emptyState.hidden = true;
     els.detail.hidden = false;
     els.detailSubject.textContent = d.subject || '(no subject)';
-    els.btnToggleRead.textContent = d.read ? 'Mark unread' : 'Mark read';
+    renderReadButton(d.read);
+    els.detailSize.textContent = formatSize(d.size);
     els.btnDownloadEml.href = `/api/messages/${encodeURIComponent(d.id)}/raw?download=1`;
     els.btnDownloadEml.download = `${d.id}.eml`;
 
@@ -290,7 +325,7 @@ function renderDetail() {
     if (d.cc.length) addMeta('Cc', d.cc.map(formatAddress).join(', '));
     if (d.bcc.length) addMeta('Bcc', d.bcc.map(formatAddress).join(', '));
     if (d.reply_to.length) addMeta('Reply-To', d.reply_to.map(formatAddress).join(', '));
-    addMeta('Received', `${new Date(d.received_at).toLocaleString()} (${formatSize(d.size)})`);
+    addMeta('Received', formatFullDate(d.received_at));
 
     els.attachmentsBar.replaceChildren();
     if (d.attachment_list.length > 0) {
@@ -448,6 +483,7 @@ function connectEvents() {
         const msg = JSON.parse(event.data);
         if (msg.type === 'new') {
             if (!state.query.trim()) {
+                state.freshId = msg.message.id;
                 state.messages.unshift(msg.message);
                 state.total = msg.total;
                 state.unread = msg.unread;
@@ -463,7 +499,7 @@ function connectEvents() {
             if (item) item.read = msg.read;
             if (state.detail && state.detail.id === msg.id) {
                 state.detail.read = msg.read;
-                els.btnToggleRead.textContent = msg.read ? 'Mark unread' : 'Mark read';
+                renderReadButton(msg.read);
             }
             renderCounts();
             renderList();
@@ -498,7 +534,7 @@ function connectEvents() {
             if (!state.query.trim()) state.total = msg.total;
             if (state.detail) {
                 state.detail.read = true;
-                els.btnToggleRead.textContent = 'Mark unread';
+                renderReadButton(true);
             }
             renderCounts();
             renderList();
@@ -520,13 +556,14 @@ els.searchInput.addEventListener('input', () => {
 els.btnLoadMore.addEventListener('click', () => loadMessages(true));
 
 els.btnMarkAllRead.addEventListener('click', async () => {
+    els.menu.open = false;
     await apiFetch('/api/messages/mark-all-read', { method: 'POST' });
 });
 
 els.btnClearAll.addEventListener('click', async () => {
     if (!els.btnClearAll.classList.contains('confirming')) {
         els.btnClearAll.classList.add('confirming');
-        els.btnClearAll.textContent = 'Confirm clear?';
+        els.btnClearAll.textContent = 'Click again to clear';
         clearTimeout(state.clearConfirmTimer);
         state.clearConfirmTimer = setTimeout(() => {
             els.btnClearAll.classList.remove('confirming');
@@ -537,7 +574,35 @@ els.btnClearAll.addEventListener('click', async () => {
     clearTimeout(state.clearConfirmTimer);
     els.btnClearAll.classList.remove('confirming');
     els.btnClearAll.textContent = 'Clear all';
+    els.menu.open = false;
     await apiFetch('/api/messages', { method: 'DELETE' });
+});
+
+document.addEventListener('click', (e) => {
+    if (els.menu.open && !els.menu.contains(e.target)) els.menu.open = false;
+});
+// a click inside the email iframe never reaches this document, but it takes the focus away from it
+window.addEventListener('blur', () => {
+    els.menu.open = false;
+});
+
+els.smtpCopy.addEventListener('click', async () => {
+    try {
+        await navigator.clipboard.writeText(state.smtpAddress);
+        els.smtpCopy.classList.add('copied');
+        els.smtpCopy.title = 'Copied';
+        setTimeout(() => {
+            els.smtpCopy.classList.remove('copied');
+            els.smtpCopy.title = 'Copy the SMTP address';
+        }, 1500);
+    } catch {
+        // without a secure context there is no clipboard API: select the address for a manual copy
+        const range = document.createRange();
+        range.selectNodeContents(els.smtpAddress);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+    }
 });
 
 els.btnBack.addEventListener('click', () => {
@@ -590,6 +655,10 @@ els.btnLoadRemote.addEventListener('click', () => {
 });
 
 document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && els.menu.open) {
+        els.menu.open = false;
+        return;
+    }
     const typing = document.activeElement === els.searchInput;
     if (e.key === '/' && !typing) {
         e.preventDefault();
