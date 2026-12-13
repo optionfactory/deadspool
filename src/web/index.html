@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>deadspool</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="stylesheet" href="/style.css">
+    <script type="module" src="/app.js"></script>
+</head>
+<body>
+    <header class="topbar">
+        <div class="brand">
+            <img class="brand-icon" src="/favicon.svg" alt="">
+            <span class="brand-name">deadspool</span>
+            <span class="pill" id="inbox-count">0 messages</span>
+            <span class="pill pill-unread" id="unread-count" hidden>0 unread</span>
+        </div>
+        <div class="topbar-right">
+            <span class="live-status" id="live-status" title="Live updates">
+                <span class="live-dot" id="live-dot"></span>
+                <span id="live-label">Connecting</span>
+            </span>
+            <span class="user-bar" id="user-bar" hidden>
+                <span class="user-email" id="user-email"></span>
+                <a class="btn btn-ghost" href="/logout">Sign out</a>
+            </span>
+        </div>
+    </header>
+
+    <div class="workspace" id="workspace">
+        <aside class="sidebar" aria-label="Messages">
+            <div class="sidebar-controls">
+                <div class="search-wrap">
+                    <input type="search" id="search-input" placeholder="Search subject, sender, recipient, body..." aria-label="Search messages">
+                </div>
+                <div class="bulk-actions">
+                    <button type="button" class="btn btn-subtle" id="btn-mark-all-read">Mark all read</button>
+                    <button type="button" class="btn btn-danger-subtle" id="btn-clear-all">Clear all</button>
+                </div>
+            </div>
+
+            <div class="message-list" id="message-list" role="listbox" aria-label="Inbox"></div>
+
+            <div class="sidebar-footer" id="sidebar-footer" hidden>
+                <button type="button" class="btn btn-subtle" id="btn-load-more">Load more</button>
+            </div>
+        </aside>
+
+        <main class="viewer" id="viewer">
+            <div class="empty-state" id="empty-state">
+                <p class="empty-title">No message selected</p>
+                <p class="empty-sub" id="smtp-hint">Waiting for mail.</p>
+            </div>
+
+            <section class="detail" id="detail" hidden>
+                <div class="detail-head">
+                    <div class="detail-head-top">
+                        <button type="button" class="btn btn-subtle mobile-back" id="btn-back">Back</button>
+                        <h1 class="detail-subject" id="detail-subject"></h1>
+                        <div class="detail-actions">
+                            <button type="button" class="btn btn-subtle" id="btn-toggle-read">Mark unread</button>
+                            <a class="btn btn-subtle" id="btn-download-eml" download>Download .eml</a>
+                            <button type="button" class="btn btn-danger-subtle" id="btn-delete-one">Delete</button>
+                        </div>
+                    </div>
+                    <dl class="meta-grid" id="meta-grid"></dl>
+                    <div class="attachments-bar" id="attachments-bar" hidden></div>
+                </div>
+
+                <div class="tabs-bar">
+                    <div class="tabs" id="tabs" role="tablist">
+                        <button type="button" class="tab" role="tab" data-tab="html">HTML</button>
+                        <button type="button" class="tab" role="tab" data-tab="text">Text</button>
+                        <button type="button" class="tab" role="tab" data-tab="html-source">HTML Source</button>
+                        <button type="button" class="tab" role="tab" data-tab="headers">Headers</button>
+                        <button type="button" class="tab" role="tab" data-tab="raw">Raw</button>
+                    </div>
+                    <div class="html-controls" id="html-controls" hidden>
+                        <div class="segmented" role="group" aria-label="Viewport width">
+                            <button type="button" class="seg-btn" id="btn-view-desktop" aria-pressed="true">Desktop</button>
+                            <button type="button" class="seg-btn" id="btn-view-mobile" aria-pressed="false">Mobile</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="remote-banner" id="remote-banner" hidden>
+                    <span>Remote images and stylesheets are blocked.</span>
+                    <button type="button" class="btn btn-subtle" id="btn-load-remote">Load remote content</button>
+                </div>
+
+                <div class="pane-body">
+                    <div class="pane pane-html" id="pane-html" hidden>
+                        <iframe
+                            id="html-frame"
+                            class="html-frame"
+                            sandbox="allow-popups allow-popups-to-escape-sandbox"
+                            referrerpolicy="no-referrer"
+                            title="Email HTML preview">
+                        </iframe>
+                    </div>
+                    <div class="pane pane-code" id="pane-text" hidden>
+                        <pre class="text-body" id="text-body"></pre>
+                    </div>
+                    <div class="pane pane-code" id="pane-html-source" hidden>
+                        <pre class="code-body" id="html-source-body"></pre>
+                    </div>
+                    <div class="pane pane-headers" id="pane-headers" hidden>
+                        <div class="headers-section">
+                            <h2>SMTP Envelope</h2>
+                            <table class="kv-table"><tbody id="envelope-table"></tbody></table>
+                        </div>
+                        <div class="headers-section">
+                            <h2>MIME Headers</h2>
+                            <table class="kv-table"><tbody id="headers-table"></tbody></table>
+                        </div>
+                    </div>
+                    <div class="pane pane-code" id="pane-raw" hidden>
+                        <pre class="code-body" id="raw-body"></pre>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+</body>
+</html>
