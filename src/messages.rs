@@ -1,7 +1,7 @@
 use crate::render::{InlinePart, PreparedHtml, prepare_html};
 use anyhow::{Context, Result};
 use jiff::Timestamp;
-use mail_parser::{AddressList, HeaderValue, Message, MessageParser, MessagePart};
+use mail_parser::{AddressList, HeaderValue, Message, MessageParser, MessagePart, PartKind};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, DirBuilder, OpenOptions};
@@ -619,8 +619,13 @@ fn index_message(
         .and_then(|m| m.body_preview(180))
         .map(|s| collapse_whitespace(&s))
         .unwrap_or_default();
-    let has_html = parsed.as_ref().is_some_and(|m| m.html_body().len() > 0);
-    let has_text = parsed.as_ref().is_some_and(|m| m.text_body().len() > 0);
+    // html_body() and text_body() also list the other kind standing in for a missing one (RFC 8621).
+    let has_html = parsed
+        .as_ref()
+        .is_some_and(|m| m.html_body().any(|part| matches!(part.kind(), PartKind::Html)));
+    let has_text = parsed
+        .as_ref()
+        .is_some_and(|m| m.text_body().any(|part| matches!(part.kind(), PartKind::Text)));
     let attachments = parsed
         .as_ref()
         .map(|m| collect_attachment_parts(m).iter().filter(|p| !p.is_inline()).count())
@@ -982,5 +987,28 @@ mod tests {
         let all = reloaded.search(None, 0, 10).await;
         assert_eq!(all.total, 2);
         assert_eq!(all.unread, 1);
+    }
+
+    #[tokio::test]
+    async fn a_single_part_message_has_only_its_own_body_kind() {
+        let store = MessageStore::open(None, 10).unwrap();
+        let single = |content_type: &str, body: &str| {
+            format!(
+                "From: a@example.com\r\nSubject: s\r\nContent-Type: {content_type}; charset=utf-8\r\n\r\n{body}\r\n"
+            )
+            .into_bytes()
+        };
+
+        let text = store
+            .insert(Envelope::default(), single("text/plain", "line one\nline two"))
+            .await
+            .unwrap();
+        let html = store
+            .insert(Envelope::default(), single("text/html", "<p>hello</p>"))
+            .await
+            .unwrap();
+
+        assert_eq!((text.has_html, text.has_text), (false, true));
+        assert_eq!((html.has_html, html.has_text), (true, false));
     }
 }
