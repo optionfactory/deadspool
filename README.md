@@ -7,6 +7,17 @@ It is one static binary with one optional JSON configuration file and one option
 SMTP, never relays or delivers anything outward, speaks plain HTTP, and goes behind a reverse proxy that terminates TLS.
 What it holds, who can do what with it, and its limits are in [SECURITY.md](SECURITY.md).
 
+![The inbox and an HTML message](docs/screenshots/message-html.jpg)
+
+<p>
+  <img src="docs/screenshots/message-text-attachments.jpg" alt="A plain text message with two attachments" width="49%">
+  <img src="docs/screenshots/message-headers.jpg" alt="The SMTP envelope and MIME headers of a message" width="49%">
+</p>
+<p>
+  <img src="docs/screenshots/mobile-inbox.jpg" alt="The inbox on a phone" width="32%">
+  <img src="docs/screenshots/mobile-message.jpg" alt="An HTML message on a phone" width="32%">
+</p>
+
 ## Quick start
 
 Run with no configuration file for local development (SMTP on `127.0.0.1:1025`, HTTP UI on `127.0.0.1:8025`, in-memory
