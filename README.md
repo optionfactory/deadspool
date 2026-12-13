@@ -156,7 +156,8 @@ When `api_token` is configured, automated tests can call every `/api/*` endpoint
 
 The UI loads nothing from external hosts: HTML, CSS, vanilla ES module JavaScript, the SVG favicons, and the three SIL
 Open Font License fonts (Space Grotesk, Inter, JetBrains Mono, `src/web/fonts/OFL.txt`) are embedded in the binary. The
-favicon gets an orange dot while there are unread messages, so the browser tab shows when mail arrived.
+favicon gets an orange dot while there are unread messages, so the browser tab shows when mail arrived. The UI follows
+the system light or dark theme (`prefers-color-scheme`).
 
 HTML emails are rendered inside a sandboxed `<iframe sandbox="allow-popups allow-popups-to-escape-sandbox">` with a
 strict Content-Security-Policy on `/api/messages/{id}/html`. Inline `cid:` images are rewritten to `data:` URIs on the
