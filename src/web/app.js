@@ -20,6 +20,7 @@ const els = {
     workspace: document.getElementById('workspace'),
     inboxCount: document.getElementById('inbox-count'),
     unreadCount: document.getElementById('unread-count'),
+    favicon: document.getElementById('favicon'),
     liveDot: document.getElementById('live-dot'),
     liveLabel: document.getElementById('live-label'),
     userBar: document.getElementById('user-bar'),
@@ -32,6 +33,7 @@ const els = {
     btnLoadMore: document.getElementById('btn-load-more'),
     emptyState: document.getElementById('empty-state'),
     smtpHint: document.getElementById('smtp-hint'),
+    appVersion: document.getElementById('app-version'),
     detail: document.getElementById('detail'),
     btnBack: document.getElementById('btn-back'),
     detailSubject: document.getElementById('detail-subject'),
@@ -73,6 +75,7 @@ async function apiFetch(path, options = {}) {
 
 async function loadConfig() {
     const cfg = await (await apiFetch('/api/config')).json();
+    els.appVersion.textContent = cfg.version;
     els.smtpHint.textContent = `SMTP listening on ${cfg.smtp_address} (retaining up to ${cfg.max_messages} messages)`;
     if (cfg.auth_enabled && cfg.user) {
         els.userEmail.textContent = cfg.user;
@@ -101,6 +104,7 @@ function renderCounts() {
     els.inboxCount.textContent = state.total === 1 ? '1 message' : `${state.total} messages`;
     els.unreadCount.textContent = `${state.unread} unread`;
     els.unreadCount.hidden = state.unread === 0;
+    els.favicon.href = state.unread === 0 ? '/favicon.svg' : '/favicon-unread.svg';
 }
 
 function formatAddress(addr) {

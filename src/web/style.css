@@ -91,14 +91,6 @@ html, body {
     flex-shrink: 0;
 }
 
-.brand-name {
-    font-family: var(--font-title);
-    font-size: 16px;
-    font-weight: 500;
-    letter-spacing: -0.01em;
-    white-space: nowrap;
-}
-
 .pill {
     font-size: 12px;
     color: var(--ink-secondary);
@@ -389,6 +381,26 @@ html, body {
     color: var(--ink-muted);
     padding: 24px;
     text-align: center;
+}
+
+.empty-icon {
+    width: 56px;
+    height: 56px;
+    margin-bottom: 10px;
+}
+
+.empty-name {
+    margin: 0 0 14px;
+    font-family: var(--font-title);
+    font-size: 22px;
+    font-weight: 500;
+    color: var(--ink);
+}
+
+.empty-version {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--ink-muted);
 }
 
 .empty-title {

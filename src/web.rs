@@ -20,6 +20,7 @@ const INDEX_HTML: &str = include_str!("web/index.html");
 const APP_JS: &str = include_str!("web/app.js");
 const STYLE_CSS: &str = include_str!("web/style.css");
 const FAVICON_SVG: &str = include_str!("web/favicon.svg");
+const FAVICON_UNREAD_SVG: &str = include_str!("web/favicon-unread.svg");
 
 const FONTS: [(&str, &[u8]); 3] = [
     (
@@ -119,6 +120,7 @@ pub fn create_router(state: Arc<WebState>, auth: &OidcAuth, api_token: Option<St
 
     Router::new()
         .route("/favicon.svg", get(favicon_handler))
+        .route("/favicon-unread.svg", get(favicon_unread_handler))
         .merge(auth.routes())
         .merge(behind_auth)
         .layer(middleware::from_fn(add_security_headers))
@@ -172,9 +174,14 @@ async fn favicon_handler(State(state): State<Arc<WebState>>) -> Response {
     serve_asset(state.dev, "favicon.svg", FAVICON_SVG, "image/svg+xml").await
 }
 
+async fn favicon_unread_handler(State(state): State<Arc<WebState>>) -> Response {
+    serve_asset(state.dev, "favicon-unread.svg", FAVICON_UNREAD_SVG, "image/svg+xml").await
+}
+
 async fn api_config(State(state): State<Arc<WebState>>, session: Option<Session>) -> impl IntoResponse {
     let (total, unread) = state.store.counts().await;
     Json(serde_json::json!({
+        "version": env!("CARGO_PKG_VERSION"),
         "user": session.map(|s| s.user),
         "auth_enabled": state.auth_enabled,
         "smtp_address": state.smtp_address,

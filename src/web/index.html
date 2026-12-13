@@ -4,15 +4,14 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>deadspool</title>
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" id="favicon">
     <link rel="stylesheet" href="/style.css">
     <script type="module" src="/app.js"></script>
 </head>
 <body>
     <header class="topbar">
         <div class="brand">
-            <img class="brand-icon" src="/favicon.svg" alt="">
-            <span class="brand-name">deadspool</span>
+            <img class="brand-icon" src="/favicon.svg" alt="deadspool">
             <span class="pill" id="inbox-count">0 messages</span>
             <span class="pill pill-unread" id="unread-count" hidden>0 unread</span>
         </div>
@@ -49,6 +48,8 @@
 
         <main class="viewer" id="viewer">
             <div class="empty-state" id="empty-state">
+                <img class="empty-icon" src="/favicon.svg" alt="">
+                <p class="empty-name">deadspool <span class="empty-version" id="app-version"></span></p>
                 <p class="empty-title">No message selected</p>
                 <p class="empty-sub" id="smtp-hint">Waiting for mail.</p>
             </div>

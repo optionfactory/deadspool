@@ -37,6 +37,7 @@ CLI flags (each also reads an environment variable and overrides the correspondi
 | `--data-dir <PATH>` | `DEADSPOOL_DATA_DIR` | in-memory | Directory for `<id>.eml` and `<id>.json` files |
 | `--max-messages <N>` | `DEADSPOOL_MAX_MESSAGES` | `500` | Maximum retained messages (FIFO eviction) |
 | `--dev` | none | off | Serve `src/web/` from disk instead of embedded assets |
+| `-V, --version` | none | | Print the version and exit (also shown in the UI when no message is selected) |
 
 ## Configuration
 
@@ -107,7 +108,7 @@ the server refuses to start if other users on the machine can read it (`chmod o-
 
 Login is handled by [`oidc-login`](https://github.com/optionfactory/oidc-login). With `login` configured, all pages,
 assets, SSE updates, and API calls require a signed session cookie (`__Host-deadspool_session` over HTTPS). Only
-`/favicon.svg`, `/login`, `/oidc/callback`, `/logout`, and `/api/*` requests carrying
+`/favicon.svg`, `/favicon-unread.svg`, `/login`, `/oidc/callback`, `/logout`, and `/api/*` requests carrying
 `Authorization: Bearer <api_token>` (when `api_token` is set) bypass the browser login.
 
 Configure one redirect URI on your OIDC client: `<public_url>/oidc/callback`. `/login` starts sign-in, `/logout` clears
@@ -153,8 +154,9 @@ When `api_token` is configured, automated tests can call every `/api/*` endpoint
 
 ## Frontend and email rendering
 
-The UI loads nothing from external hosts: HTML, CSS, vanilla ES module JavaScript, the SVG favicon, and the three SIL
-Open Font License fonts (Space Grotesk, Inter, JetBrains Mono, `src/web/fonts/OFL.txt`) are embedded in the binary.
+The UI loads nothing from external hosts: HTML, CSS, vanilla ES module JavaScript, the SVG favicons, and the three SIL
+Open Font License fonts (Space Grotesk, Inter, JetBrains Mono, `src/web/fonts/OFL.txt`) are embedded in the binary. The
+favicon gets an orange dot while there are unread messages, so the browser tab shows when mail arrived.
 
 HTML emails are rendered inside a sandboxed `<iframe sandbox="allow-popups allow-popups-to-escape-sandbox">` with a
 strict Content-Security-Policy on `/api/messages/{id}/html`. Inline `cid:` images are rewritten to `data:` URIs on the
