@@ -332,26 +332,21 @@ impl MessageStore {
         if !is_safe_id(id) {
             return Ok(false);
         }
-        let (meta, total, unread) = {
-            let mut guard = self.entries.write().await;
-            let Some(entry) = guard.get_mut(id) else {
-                return Ok(false);
-            };
-            if entry.summary.read == read {
-                return Ok(true);
-            }
-            entry.summary.read = read;
-            let meta = StoredMetadata {
-                id: entry.summary.id.clone(),
-                received_at: entry.summary.received_at,
-                envelope: entry.envelope.clone(),
-                read,
-            };
-            let total = guard.len();
-            let unread = guard.values().filter(|entry| !entry.summary.read).count();
-            (meta, total, unread)
+        // The sidecar is written under the lock: a delete running meanwhile would otherwise find it gone and leave the
+        // rewritten one behind without its message.
+        let mut guard = self.entries.write().await;
+        let Some(entry) = guard.get(id) else {
+            return Ok(false);
         };
-
+        if entry.summary.read == read {
+            return Ok(true);
+        }
+        let meta = StoredMetadata {
+            id: entry.summary.id.clone(),
+            received_at: entry.summary.received_at,
+            envelope: entry.envelope.clone(),
+            read,
+        };
         if let Some(dir) = &self.data_dir {
             let dir = dir.clone();
             let id_disk = id.to_string();
@@ -359,6 +354,13 @@ impl MessageStore {
                 .await
                 .context("Storage task panicked")??;
         }
+        if let Some(entry) = guard.get_mut(id) {
+            entry.summary.read = read;
+        }
+        let total = guard.len();
+        let unread = guard.values().filter(|entry| !entry.summary.read).count();
+        drop(guard);
+
         let _ = self.events.send(StoreEvent::Updated {
             id: id.to_string(),
             read,
@@ -369,22 +371,18 @@ impl MessageStore {
     }
 
     pub async fn mark_all_read(&self) -> Result<()> {
-        let mut updates = Vec::new();
-        let total = {
-            let mut guard = self.entries.write().await;
-            for entry in guard.values_mut() {
-                if !entry.summary.read {
-                    entry.summary.read = true;
-                    updates.push(StoredMetadata {
-                        id: entry.summary.id.clone(),
-                        received_at: entry.summary.received_at,
-                        envelope: entry.envelope.clone(),
-                        read: true,
-                    });
-                }
-            }
-            guard.len()
-        };
+        // Written under the lock for the same reason as in `set_read`.
+        let mut guard = self.entries.write().await;
+        let updates: Vec<StoredMetadata> = guard
+            .values()
+            .filter(|entry| !entry.summary.read)
+            .map(|entry| StoredMetadata {
+                id: entry.summary.id.clone(),
+                received_at: entry.summary.received_at,
+                envelope: entry.envelope.clone(),
+                read: true,
+            })
+            .collect();
         if let Some(dir) = &self.data_dir
             && !updates.is_empty()
         {
@@ -398,6 +396,12 @@ impl MessageStore {
             .await
             .context("Storage task panicked")??;
         }
+        for entry in guard.values_mut() {
+            entry.summary.read = true;
+        }
+        let total = guard.len();
+        drop(guard);
+
         let _ = self.events.send(StoreEvent::AllRead { total });
         Ok(())
     }
@@ -542,13 +546,27 @@ fn load_from_disk(dir: &Path) -> Result<BTreeMap<String, IndexedMessage>> {
     for item in fs::read_dir(dir).with_context(|| format!("Failed to read '{}'", dir.display()))? {
         let item = item?;
         let path = item.path();
-        if !path.is_file() || path.extension().and_then(|s| s.to_str()) != Some("eml") {
+        if !path.is_file() {
             continue;
         }
-        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+        let Some((stem, extension)) = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .and_then(|s| s.split_once('.'))
+        else {
             continue;
         };
         if !is_safe_id(stem) {
+            continue;
+        }
+        let interrupted_write =
+            (extension.starts_with("eml.") || extension.starts_with("json.")) && extension.ends_with(".tmp");
+        let orphan_sidecar = extension == "json" && !eml_path(dir, stem).exists();
+        if interrupted_write || orphan_sidecar {
+            let _ = fs::remove_file(&path);
+            continue;
+        }
+        if extension != "eml" {
             continue;
         }
         let Ok(raw) = fs::read(&path) else {
@@ -981,12 +999,18 @@ mod tests {
         assert_eq!(page.messages[0].id, third.id);
         assert!(store.get_detail(&first.id).await.unwrap().is_none());
 
-        // Reload from disk preserves messages and read flag.
+        // Reload from disk preserves messages and read flag, and drops leftovers of deletes and interrupted writes.
         store.set_read(&second.id, true).await.unwrap();
+        let orphan = dir.path().join(format!("{}.json", first.id));
+        let interrupted = dir.path().join(format!("{}.eml.0badf00d.tmp", third.id));
+        fs::write(&orphan, b"{}").unwrap();
+        fs::write(&interrupted, b"partial").unwrap();
         let reloaded = MessageStore::open(Some(dir.path().to_path_buf()), 2).unwrap();
         let all = reloaded.search(None, 0, 10).await;
         assert_eq!(all.total, 2);
         assert_eq!(all.unread, 1);
+        assert!(!orphan.exists());
+        assert!(!interrupted.exists());
     }
 
     #[tokio::test]
