@@ -474,17 +474,27 @@ function connectEvents() {
     source.onopen = () => {
         els.liveDot.className = 'live-dot connected';
         els.liveLabel.textContent = 'Live';
+        loadMessages(false);
     };
     source.onerror = () => {
         els.liveDot.className = 'live-dot reconnecting';
         els.liveLabel.textContent = 'Reconnecting';
+        // the browser stops retrying after a non-200 answer: a 401 or a proxy's 502 while the server restarts
+        if (source.readyState === EventSource.CLOSED) {
+            setTimeout(async () => {
+                await apiFetch('/api/config').catch(() => {});
+                connectEvents();
+            }, 5000);
+        }
     };
     source.onmessage = (event) => {
         const msg = JSON.parse(event.data);
         if (msg.type === 'new') {
             if (!state.query.trim()) {
                 state.freshId = msg.message.id;
-                state.messages.unshift(msg.message);
+                if (!state.messages.some((m) => m.id === msg.message.id)) {
+                    state.messages.unshift(msg.message);
+                }
                 state.total = msg.total;
                 state.unread = msg.unread;
                 renderCounts();
@@ -689,7 +699,6 @@ document.addEventListener('keydown', (e) => {
     }
 });
 
-// Boot.
+// Boot: the list loads when the event stream opens, so no message slips between the two.
 await loadConfig();
-await loadMessages(false);
 connectEvents();
