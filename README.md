@@ -102,7 +102,8 @@ the server refuses to start if other users on the machine can read it (`chmod o-
   time. When `smtp.credentials` is empty, mail is accepted without authentication (and any `AUTH` attempt is accepted
   and recorded in the message envelope).
 - When `smtp.tls` is configured, `STARTTLS` is advertised and upgrades the connection via `rustls` (`aws-lc-rs`).
-  Pipelined bytes sent immediately after `STARTTLS` are refused.
+  Pipelined bytes sent immediately after `STARTTLS` are refused. With `smtp.credentials` set as well, `AUTH` is
+  advertised and accepted only after `STARTTLS`, so passwords never travel in clear.
 
 ### OIDC login and CEL `allow` rules
 

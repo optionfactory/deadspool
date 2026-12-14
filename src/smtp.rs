@@ -231,7 +231,10 @@ async fn handle_connection(
                 if tls.is_some() && !state.tls {
                     caps.push("STARTTLS".to_string());
                 }
-                caps.push("AUTH PLAIN LOGIN".to_string());
+                let auth_needs_tls = tls.is_some() && !state.tls && !config.credentials.is_empty();
+                if !auth_needs_tls {
+                    caps.push("AUTH PLAIN LOGIN".to_string());
+                }
                 if write_multiline(&mut reader, io_timeout, 250, &caps).await.is_err() {
                     return;
                 }
@@ -279,6 +282,10 @@ async fn handle_connection(
                 mechanism,
                 initial_response,
             }) => {
+                if tls.is_some() && !state.tls && !config.credentials.is_empty() {
+                    let _ = write_line(&mut reader, io_timeout, "530 5.7.0 Must issue a STARTTLS command first").await;
+                    continue;
+                }
                 let initial = (!initial_response.is_empty()).then_some(initial_response.as_ref());
                 if handle_auth(&mut reader, io_timeout, &config, &mut state, mechanism, initial)
                     .await
@@ -811,17 +818,29 @@ mod tests {
         let (tx, rx) = watch::channel(false);
         let server = tokio::spawn(serve(
             listener,
-            Arc::new(SmtpConfig::default()),
+            Arc::new(SmtpConfig {
+                credentials: vec![SmtpCredential {
+                    username: "sender".into(),
+                    password: "secret".into(),
+                }],
+                ..Default::default()
+            }),
             Arc::clone(&store),
             Some(acceptor),
             rx,
         ));
+        let auth_plain = format!("AUTH PLAIN {}\r\n", STANDARD.encode(b"\0sender\0secret"));
 
         let stream = TcpStream::connect(addr).await.unwrap();
         let mut reader = BufReader::new(stream);
         assert!(read_reply(&mut reader).await.starts_with("220 "));
         reader.get_mut().write_all(b"EHLO client.test\r\n").await.unwrap();
-        assert!(read_reply(&mut reader).await.contains("STARTTLS"));
+        let ehlo = read_reply(&mut reader).await;
+        assert!(ehlo.contains("STARTTLS"));
+        assert!(!ehlo.contains("AUTH"));
+        // The password must not travel in clear when TLS is on offer.
+        reader.get_mut().write_all(auth_plain.as_bytes()).await.unwrap();
+        assert!(read_reply(&mut reader).await.starts_with("530 "));
         reader.get_mut().write_all(b"STARTTLS\r\n").await.unwrap();
         assert!(read_reply(&mut reader).await.starts_with("220 "));
 
@@ -846,6 +865,9 @@ mod tests {
         tls_reader.get_mut().write_all(b"EHLO tls.test\r\n").await.unwrap();
         let ehlo = read_reply(&mut tls_reader).await;
         assert!(!ehlo.contains("STARTTLS"));
+        assert!(ehlo.contains("AUTH PLAIN LOGIN"));
+        tls_reader.get_mut().write_all(auth_plain.as_bytes()).await.unwrap();
+        assert!(read_reply(&mut tls_reader).await.starts_with("235 "));
         tls_reader
             .get_mut()
             .write_all(b"MAIL FROM:<tls@example.com>\r\n")
@@ -872,6 +894,7 @@ mod tests {
         assert_eq!(page.total, 1);
         let detail = store.get_detail(&page.messages[0].id).await.unwrap().unwrap();
         assert!(detail.envelope.tls);
+        assert_eq!(detail.envelope.auth_user.as_deref(), Some("sender"));
 
         let _ = tx.send(true);
         server.await.unwrap().unwrap();
