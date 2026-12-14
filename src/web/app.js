@@ -11,7 +11,7 @@ const state = {
     remoteLoaded: false,
     mobilePreview: false,
     frameUrl: '',
-    rawCache: new Map(),
+    raw: null,
     clearConfirmTimer: null,
     searchTimer: null,
     freshId: null,
@@ -456,12 +456,12 @@ async function setActiveTab(tab) {
     }
 
     if (tab === 'raw') {
-        if (state.rawCache.has(d.id)) {
-            els.rawBody.textContent = state.rawCache.get(d.id);
+        if (state.raw && state.raw.id === d.id) {
+            els.rawBody.textContent = state.raw.text;
         } else {
             els.rawBody.textContent = 'Loading...';
             const raw = await (await apiFetch(`/api/messages/${encodeURIComponent(d.id)}/raw`)).text();
-            state.rawCache.set(d.id, raw);
+            state.raw = { id: d.id, text: raw };
             if (state.selectedId === d.id && state.activeTab === 'raw') {
                 els.rawBody.textContent = raw;
             }
@@ -524,7 +524,6 @@ function connectEvents() {
             } else if (idx !== -1) {
                 state.total = Math.max(0, state.total - 1);
             }
-            state.rawCache.delete(msg.id);
             if (state.selectedId === msg.id) {
                 clearSelection();
             } else {
@@ -535,7 +534,7 @@ function connectEvents() {
             state.messages = [];
             state.total = 0;
             state.unread = 0;
-            state.rawCache.clear();
+            state.raw = null;
             clearSelection();
             renderCounts();
         } else if (msg.type === 'all_read') {
