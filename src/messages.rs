@@ -297,7 +297,8 @@ impl MessageStore {
             return Ok(None);
         };
         let inline_parts = collect_inline_parts(&parsed);
-        Ok(Some(prepare_html(&html, &inline_parts)))
+        let prepared = prepare_html(&html, &inline_parts).context("Failed to rewrite the HTML body")?;
+        Ok(Some(prepared))
     }
 
     pub async fn get_raw(&self, id: &str) -> Result<Option<Vec<u8>>> {
@@ -727,7 +728,7 @@ fn parse_detail(summary: MessageSummary, envelope: Envelope, raw: &[u8]) -> Mess
     let html_source = join_html_bodies(&parsed);
     let has_remote_resources = html_source.as_deref().is_some_and(|html| {
         let inline_parts = collect_inline_parts(&parsed);
-        prepare_html(html, &inline_parts).has_remote_resources
+        prepare_html(html, &inline_parts).is_ok_and(|prepared| prepared.has_remote_resources)
     });
     let attachment_list = collect_attachment_parts(&parsed)
         .iter()

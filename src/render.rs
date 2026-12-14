@@ -1,5 +1,6 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use lol_html::errors::RewritingError;
 use lol_html::{RewriteStrSettings, element, rewrite_str, text};
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -29,7 +30,10 @@ pub struct PreparedHtml {
 /// - strips `<base>` and `<meta http-equiv="refresh">`
 /// - makes external links open in a new tab and drops unsafe `javascript:`/`vbscript:`/`data:` link targets
 /// - reports whether the markup or CSS references external `http(s)` resources
-pub fn prepare_html(raw_html: &str, inline_parts: &HashMap<String, InlinePart>) -> PreparedHtml {
+pub fn prepare_html(
+    raw_html: &str,
+    inline_parts: &HashMap<String, InlinePart>,
+) -> Result<PreparedHtml, RewritingError> {
     let has_remote = Rc::new(Cell::new(false));
     let remote_attr = Rc::clone(&has_remote);
     let remote_srcset = Rc::clone(&has_remote);
@@ -121,12 +125,12 @@ pub fn prepare_html(raw_html: &str, inline_parts: &HashMap<String, InlinePart>) 
             Ok(())
         }));
 
-    let result = rewrite_str(raw_html, settings);
+    let html = rewrite_str(raw_html, settings)?;
 
-    PreparedHtml {
-        html: result.unwrap_or_else(|_| raw_html.to_string()),
+    Ok(PreparedHtml {
+        html,
         has_remote_resources: has_remote.get(),
-    }
+    })
 }
 
 fn resolve_inline_url(value: &str, inline_parts: &HashMap<String, InlinePart>) -> Option<String> {
@@ -268,7 +272,7 @@ mod tests {
             <a href="javascript:alert(1)">Bad</a>
         </body></html>"##;
 
-        let prepared = prepare_html(html, &parts);
+        let prepared = prepare_html(html, &parts).unwrap();
 
         assert!(prepared.has_remote_resources);
         assert!(!prepared.html.contains("<base"));
@@ -295,7 +299,7 @@ mod tests {
                 data: vec![71, 73, 70],
             },
         );
-        let prepared = prepare_html(r#"<img src="cid:img1"><p style="color:red">hi</p>"#, &parts);
+        let prepared = prepare_html(r#"<img src="cid:img1"><p style="color:red">hi</p>"#, &parts).unwrap();
         assert!(!prepared.has_remote_resources);
         assert!(prepared.html.contains("data:image/gif;base64,"));
     }
