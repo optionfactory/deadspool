@@ -125,6 +125,7 @@ impl Default for StorageConfig {
 }
 
 impl Config {
+    /// Checks only the file's permissions: call [`Config::validate`] once the command line overrides are applied.
     pub fn load(path: &Path) -> Result<Self> {
         let metadata = fs::metadata(path).with_context(|| format!("Failed to read '{}'", path.display()))?;
         let bytes = fs::read(path).with_context(|| format!("Failed to read '{}'", path.display()))?;
@@ -141,7 +142,6 @@ impl Config {
                 );
             }
         }
-        config.validate()?;
         Ok(config)
     }
 
