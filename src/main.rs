@@ -103,7 +103,7 @@ async fn main() -> Result<()> {
         Arc::new(config.smtp),
         Arc::clone(&store),
         tls_acceptor,
-        shutdown_rx.clone(),
+        shutdown_rx,
     ));
 
     let router = web::create_router(
@@ -118,18 +118,13 @@ async fn main() -> Result<()> {
         config.api_token,
     );
 
-    let mut http_shutdown = shutdown_rx.clone();
-    let http_server = axum::serve(http_listener, router).with_graceful_shutdown(async move {
-        let _ = http_shutdown.changed().await;
-    });
-
+    // No graceful HTTP shutdown: open event streams would keep it waiting forever.
     tokio::select! {
-        res = http_server => {
+        res = axum::serve(http_listener, router).into_future() => {
             res.context("HTTP server failed")?;
         }
         _ = wait_for_signal() => {
             eprintln!("[Shutdown] Signal received, stopping servers...");
-            let _ = shutdown_tx.send(true);
         }
     }
 
