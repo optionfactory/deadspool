@@ -165,6 +165,19 @@ strict Content-Security-Policy on `/api/messages/{id}/html`. Inline `cid:` image
 server, `<base>` and `<meta http-equiv="refresh">` tags are stripped, external links open in a new tab, and remote
 images/stylesheets remain blocked until you click "Load remote content".
 
+The UI uses relative URLs, so a reverse proxy can publish it under a path, such as `https://host/mail/`, when it strips
+the prefix before forwarding; `proxy_buffering off` lets the live updates through as they happen:
+
+```nginx
+location /mail/ {
+    proxy_pass http://127.0.0.1:8025/;
+    proxy_buffering off;
+}
+```
+
+With `login`, set `login.public_url` to `https://host/mail` and register `https://host/mail/oidc/callback` on the OIDC
+client: the return after sign-in and the links of the sign-in pages then carry the prefix.
+
 ## Building
 
 ```bash

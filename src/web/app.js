@@ -70,7 +70,7 @@ const els = {
 async function apiFetch(path, options = {}) {
     const resp = await fetch(path, options);
     if (resp.status === 401) {
-        window.location.href = '/login';
+        window.location.href = 'login';
         throw new Error('Unauthorized');
     }
     if (!resp.ok) {
@@ -80,7 +80,7 @@ async function apiFetch(path, options = {}) {
 }
 
 async function loadConfig() {
-    const cfg = await (await apiFetch('/api/config')).json();
+    const cfg = await (await apiFetch('api/config')).json();
     els.appVersion.textContent = cfg.version;
     state.smtpAddress = cfg.smtp_address;
     els.smtpAddress.textContent = cfg.smtp_address;
@@ -100,7 +100,7 @@ async function loadMessages(append = false) {
     if (state.query.trim()) {
         params.set('q', state.query.trim());
     }
-    const page = await (await apiFetch(`/api/messages?${params}`)).json();
+    const page = await (await apiFetch(`api/messages?${params}`)).json();
     state.total = page.total;
     state.unread = page.unread;
     state.messages = append ? state.messages.concat(page.messages) : page.messages;
@@ -112,7 +112,7 @@ function renderCounts() {
     els.inboxCount.textContent = state.total === 1 ? '1 message' : `${state.total} messages`;
     els.unreadCount.textContent = `${state.unread} unread`;
     els.unreadCount.hidden = state.unread === 0;
-    els.favicon.href = state.unread === 0 ? '/favicon.svg' : '/favicon-unread.svg';
+    els.favicon.href = state.unread === 0 ? 'favicon.svg' : 'favicon-unread.svg';
 }
 
 function formatAddress(addr) {
@@ -249,14 +249,14 @@ async function selectMessage(id) {
     els.workspace.classList.add('showing-detail');
     renderList();
 
-    const detail = await (await apiFetch(`/api/messages/${encodeURIComponent(id)}`)).json();
+    const detail = await (await apiFetch(`api/messages/${encodeURIComponent(id)}`)).json();
     if (state.selectedId !== id) return;
     state.detail = detail;
 
     if (!detail.read) {
         detail.read = true;
         updateLocalRead(id, true);
-        apiFetch(`/api/messages/${encodeURIComponent(id)}`, {
+        apiFetch(`api/messages/${encodeURIComponent(id)}`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ read: true }),
@@ -308,7 +308,7 @@ function renderDetail() {
     els.detailSubject.textContent = d.subject || '(no subject)';
     renderReadButton(d.read);
     els.detailSize.textContent = formatSize(d.size);
-    els.btnDownloadEml.href = `/api/messages/${encodeURIComponent(d.id)}/raw?download=1`;
+    els.btnDownloadEml.href = `api/messages/${encodeURIComponent(d.id)}/raw?download=1`;
     els.btnDownloadEml.download = `${d.id}.eml`;
 
     els.metaGrid.replaceChildren();
@@ -332,7 +332,7 @@ function renderDetail() {
         for (const att of d.attachment_list) {
             const link = document.createElement('a');
             link.className = 'att-chip';
-            link.href = `/api/messages/${encodeURIComponent(d.id)}/attachments/${att.index}`;
+            link.href = `api/messages/${encodeURIComponent(d.id)}/attachments/${att.index}`;
             link.download = att.filename;
             const name = document.createElement('span');
             name.textContent = att.filename;
@@ -445,7 +445,7 @@ async function setActiveTab(tab) {
 
     if (tab === 'html') {
         const remoteParam = state.remoteLoaded ? '?remote=1' : '';
-        const target = `/api/messages/${encodeURIComponent(d.id)}/html${remoteParam}`;
+        const target = `api/messages/${encodeURIComponent(d.id)}/html${remoteParam}`;
         if (state.frameUrl !== target) {
             state.frameUrl = target;
             els.htmlFrame.src = target;
@@ -460,7 +460,7 @@ async function setActiveTab(tab) {
             els.rawBody.textContent = state.raw.text;
         } else {
             els.rawBody.textContent = 'Loading...';
-            const raw = await (await apiFetch(`/api/messages/${encodeURIComponent(d.id)}/raw`)).text();
+            const raw = await (await apiFetch(`api/messages/${encodeURIComponent(d.id)}/raw`)).text();
             state.raw = { id: d.id, text: raw };
             if (state.selectedId === d.id && state.activeTab === 'raw') {
                 els.rawBody.textContent = raw;
@@ -470,7 +470,7 @@ async function setActiveTab(tab) {
 }
 
 function connectEvents() {
-    const source = new EventSource('/api/events');
+    const source = new EventSource('api/events');
     source.onopen = () => {
         els.liveDot.className = 'live-dot connected';
         els.liveLabel.textContent = 'Live';
@@ -482,7 +482,7 @@ function connectEvents() {
         // the browser stops retrying after a non-200 answer: a 401 or a proxy's 502 while the server restarts
         if (source.readyState === EventSource.CLOSED) {
             setTimeout(async () => {
-                await apiFetch('/api/config').catch(() => {});
+                await apiFetch('api/config').catch(() => {});
                 connectEvents();
             }, 5000);
         }
@@ -566,7 +566,7 @@ els.btnLoadMore.addEventListener('click', () => loadMessages(true));
 
 els.btnMarkAllRead.addEventListener('click', async () => {
     els.menu.open = false;
-    await apiFetch('/api/messages/mark-all-read', { method: 'POST' });
+    await apiFetch('api/messages/mark-all-read', { method: 'POST' });
 });
 
 els.btnClearAll.addEventListener('click', async () => {
@@ -584,7 +584,7 @@ els.btnClearAll.addEventListener('click', async () => {
     els.btnClearAll.classList.remove('confirming');
     els.btnClearAll.textContent = 'Clear all';
     els.menu.open = false;
-    await apiFetch('/api/messages', { method: 'DELETE' });
+    await apiFetch('api/messages', { method: 'DELETE' });
 });
 
 document.addEventListener('click', (e) => {
@@ -621,7 +621,7 @@ els.btnBack.addEventListener('click', () => {
 els.btnToggleRead.addEventListener('click', async () => {
     if (!state.detail) return;
     const next = !state.detail.read;
-    await apiFetch(`/api/messages/${encodeURIComponent(state.detail.id)}`, {
+    await apiFetch(`api/messages/${encodeURIComponent(state.detail.id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ read: next }),
@@ -632,7 +632,7 @@ els.btnToggleRead.addEventListener('click', async () => {
 els.btnDeleteOne.addEventListener('click', async () => {
     if (!state.detail) return;
     const id = state.detail.id;
-    await apiFetch(`/api/messages/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    await apiFetch(`api/messages/${encodeURIComponent(id)}`, { method: 'DELETE' });
     clearSelection();
 });
 
@@ -658,7 +658,7 @@ els.btnLoadRemote.addEventListener('click', () => {
     if (!state.detail) return;
     state.remoteLoaded = true;
     els.remoteBanner.hidden = true;
-    const target = `/api/messages/${encodeURIComponent(state.detail.id)}/html?remote=1`;
+    const target = `api/messages/${encodeURIComponent(state.detail.id)}/html?remote=1`;
     state.frameUrl = target;
     els.htmlFrame.src = target;
 });

@@ -7,14 +7,14 @@
     <meta name="theme-color" content="#161A1E" media="(prefers-color-scheme: dark)">
     <meta name="theme-color" content="#F6F7F8" media="(prefers-color-scheme: light)">
     <title>deadspool</title>
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" id="favicon">
-    <link rel="stylesheet" href="/style.css">
-    <script type="module" src="/app.js"></script>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" id="favicon">
+    <link rel="stylesheet" href="style.css">
+    <script type="module" src="app.js"></script>
 </head>
 <body>
     <header class="topbar">
         <div class="brand">
-            <img class="brand-icon" src="/favicon.svg" alt="deadspool">
+            <img class="brand-icon" src="favicon.svg" alt="deadspool">
             <span class="pill" id="inbox-count">0 messages</span>
             <span class="pill pill-unread" id="unread-count" hidden>0 unread</span>
         </div>
@@ -25,7 +25,7 @@
             </span>
             <span class="user-bar" id="user-bar" hidden>
                 <span class="user-email" id="user-email"></span>
-                <a class="btn btn-ghost" href="/logout">Sign out</a>
+                <a class="btn btn-ghost" href="logout">Sign out</a>
             </span>
         </div>
     </header>
@@ -54,7 +54,7 @@
 
         <main class="viewer" id="viewer">
             <div class="empty-state" id="empty-state">
-                <img class="empty-icon" src="/favicon.svg" alt="">
+                <img class="empty-icon" src="favicon.svg" alt="">
                 <p class="empty-name">deadspool <span class="empty-version" id="app-version"></span></p>
                 <p class="empty-title">No message selected</p>
                 <p class="empty-sub">SMTP on <button type="button" class="copy-chip" id="smtp-copy" title="Copy the SMTP address"><span id="smtp-address"></span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5V3a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg></button></p>

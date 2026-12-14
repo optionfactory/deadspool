@@ -556,6 +556,54 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_ui_loads_under_a_path_prefix() {
+        let auth = build_auth(None, None).unwrap();
+        let router = create_router(
+            Arc::new(WebState {
+                store: Arc::new(MessageStore::open(None, 10).unwrap()),
+                auth_enabled: false,
+                smtp_address: "127.0.0.1:1025".into(),
+                max_messages: 10,
+                dev: false,
+            }),
+            &auth,
+            None,
+        );
+        // `nest_service` strips the prefix, as a reverse proxy publishing the UI under /mail/ does.
+        let base = serve_router(Router::new().nest_service("/mail", router)).await;
+
+        tokio::task::spawn_blocking(move || {
+            let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
+            let get = |path: &str| {
+                let mut resp = agent.get(&format!("{base}/mail/{path}")).call().unwrap();
+                assert_eq!(resp.status(), 200, "{path}");
+                resp.body_mut().read_to_string().unwrap_or_default()
+            };
+            let references = |text: &str, opener: &str| -> Vec<String> {
+                text.split(opener)
+                    .skip(1)
+                    .map(|rest| rest.split('"').next().unwrap().to_string())
+                    .collect()
+            };
+
+            let index = get("");
+            let mut loaded = references(&index, "href=\"");
+            loaded.extend(references(&index, "src=\""));
+            loaded.retain(|path| path != "logout");
+            assert!(loaded.iter().any(|path| path == "app.js"), "{loaded:?}");
+            for path in &loaded {
+                get(path);
+            }
+            for font in references(&get("style.css"), "url(\"fonts/") {
+                get(&format!("fonts/{font}"));
+            }
+            assert!(get("api/config").contains("\"version\""));
+        })
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
     async fn without_login_the_api_token_alone_guards_the_api() {
         let auth = build_auth(None, Some("ci-secret".into())).unwrap();
         let router = create_router(
