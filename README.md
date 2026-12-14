@@ -100,7 +100,7 @@ the server refuses to start if other users on the machine can read it (`chmod o-
   `<>` bounces), `RCPT TO`, `DATA` (dot-unstuffing), `RSET`, `NOOP`, `VRFY`, `QUIT`, `AUTH PLAIN`, and `AUTH LOGIN`.
 - When `smtp.credentials` is non-empty, `AUTH` is required before `MAIL FROM` and passwords are checked in constant
   time. When `smtp.credentials` is empty, mail is accepted without authentication (and any `AUTH` attempt is accepted
-  and recorded in the message envelope).
+  and recorded in the message envelope). A connection is closed after 5 errors, failed `AUTH` attempts included.
 - When `smtp.tls` is configured, `STARTTLS` is advertised and upgrades the connection via `rustls` (`aws-lc-rs`).
   Pipelined bytes sent immediately after `STARTTLS` are refused. With `smtp.credentials` set as well, `AUTH` is
   advertised and accepted only after `STARTTLS`, so passwords never travel in clear.

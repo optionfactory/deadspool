@@ -284,13 +284,16 @@ async fn handle_connection(
             }) => {
                 if tls.is_some() && !state.tls && !config.credentials.is_empty() {
                     let _ = write_line(&mut reader, io_timeout, "530 5.7.0 Must issue a STARTTLS command first").await;
-                    continue;
+                } else {
+                    let initial = (!initial_response.is_empty()).then_some(initial_response.as_ref());
+                    if handle_auth(&mut reader, io_timeout, &config, &mut state, mechanism, initial)
+                        .await
+                        .is_err()
+                    {
+                        return;
+                    }
                 }
-                let initial = (!initial_response.is_empty()).then_some(initial_response.as_ref());
-                if handle_auth(&mut reader, io_timeout, &config, &mut state, mechanism, initial)
-                    .await
-                    .is_err()
-                {
+                if state.auth_user.is_none() && record_error(&mut state, &mut reader, io_timeout).await {
                     return;
                 }
             }
@@ -301,6 +304,9 @@ async fn handle_connection(
                 }
                 if !config.credentials.is_empty() && state.auth_user.is_none() {
                     let _ = write_line(&mut reader, io_timeout, "530 5.7.0 Authentication required").await;
+                    if record_error(&mut state, &mut reader, io_timeout).await {
+                        return;
+                    }
                     continue;
                 }
                 if from.size > config.max_message_bytes {
@@ -792,6 +798,38 @@ mod tests {
         let detail = store.get_detail(&page.messages[0].id).await.unwrap().unwrap();
         assert_eq!(detail.envelope.auth_user.as_deref(), Some("sender"));
         assert_eq!(detail.text.as_deref(), Some(".leading dot\r\n"));
+
+        let _ = tx.send(true);
+        server.await.unwrap().unwrap();
+    }
+
+    #[tokio::test]
+    async fn closes_the_connection_after_repeated_failed_auth() {
+        let store = Arc::new(MessageStore::open(None, 10).unwrap());
+        let config = Arc::new(SmtpConfig {
+            credentials: vec![SmtpCredential {
+                username: "sender".into(),
+                password: "secret".into(),
+            }],
+            ..Default::default()
+        });
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (tx, rx) = watch::channel(false);
+        let server = tokio::spawn(serve(listener, config, store, None, rx));
+
+        let mut reader = BufReader::new(TcpStream::connect(addr).await.unwrap());
+        assert!(read_reply(&mut reader).await.starts_with("220 "));
+        reader.get_mut().write_all(b"EHLO client.test\r\n").await.unwrap();
+        read_reply(&mut reader).await;
+        let wrong = format!("AUTH PLAIN {}\r\n", STANDARD.encode(b"\0sender\0guess"));
+        for _ in 0..MAX_ERRORS_PER_CONNECTION {
+            reader.get_mut().write_all(wrong.as_bytes()).await.unwrap();
+            assert!(read_reply(&mut reader).await.starts_with("535 "));
+        }
+        assert!(read_reply(&mut reader).await.starts_with("421 "));
+        let mut rest = String::new();
+        assert_eq!(reader.read_line(&mut rest).await.unwrap(), 0);
 
         let _ = tx.send(true);
         server.await.unwrap().unwrap();
