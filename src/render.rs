@@ -115,7 +115,7 @@ pub fn prepare_html(raw_html: &str, inline_parts: &HashMap<String, InlinePart>) 
                     remote_style_tag.set(true);
                 }
                 if rewritten != text {
-                    chunk.replace(&rewritten, lol_html::html_content::ContentType::Text);
+                    chunk.replace(&rewritten, lol_html::html_content::ContentType::Html);
                 }
             }
             Ok(())
@@ -259,7 +259,7 @@ mod tests {
         let html = r##"<html><head>
             <base href="https://evil.example/">
             <meta http-equiv="Refresh" content="0;url=https://evil.example">
-            <style>.hero { background-image: url(cid:logo@example.com); }</style>
+            <style>td > p { margin: 0 } .hero { background-image: url(cid:logo@example.com); }</style>
         </head><body>
             <img src="cid:logo@example.com">
             <img src="https://cdn.example.com/pixel.png">
@@ -275,6 +275,7 @@ mod tests {
         assert!(!prepared.html.contains("http-equiv=\"Refresh\""));
         assert!(prepared.html.contains("data:image/png;base64,AQID"));
         assert!(prepared.html.contains("url(\"data:image/png;base64,AQID\")"));
+        assert!(prepared.html.contains("td > p { margin: 0 }"));
         assert!(
             prepared
                 .html
