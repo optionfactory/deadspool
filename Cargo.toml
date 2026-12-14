@@ -36,3 +36,6 @@ tokio-rustls = { version = "0.26", default-features = false, features = ["tls12"
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "aws_lc_rs"] }
 tempfile = "3.27"
 ureq = { version = "3.6", default-features = false, features = ["rustls"] }
+
+[profile.release]
+strip = true
